@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      CSP locked to same-origin scripts + styles. The side panel only
+      talks to localhost:8000 over fetch (no eval, no inline scripts,
+      no remote resources). 'unsafe-inline' on style allows the
+      dynamically-injected chip styling in sidepanel.js without an
+      extra stylesheet round trip.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src http://localhost:8000 http://127.0.0.1:8000"
+    />
+    <title>SynapseLearn</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body class="synapse-sidepanel">
+    <!-- ============================================================
+         No-backend view — shown when the FastAPI server can't be
+         reached on the configured URL. Same view works for "wrong
+         backend URL set in settings" — Retry pings /health again.
+         ============================================================ -->
+    <section id="view-no-backend" class="view" hidden>
+      <div class="view-center">
+        <div class="empty-icon" aria-hidden="true">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            <line x1="12" y1="9" x2="12" y2="13"/>
+            <line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+        </div>
+        <h2>Can't reach Synapse backend</h2>
+        <p id="noBackendDetail">Is the FastAPI server running on <code>http://localhost:8000</code>?</p>
+        <button id="noBackendRetryBtn" class="btn btn-primary" type="button">Retry</button>
+        <button id="noBackendSettingsBtn" class="btn btn-ghost" type="button">Change backend URL</button>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         Login view — own login form for users not logged in anywhere.
+         The cookie auto-pickup happens before we render any view, so
+         most desktop-app users never see this; it's the fallback
+         for users who haven't logged in yet OR whose cookie was
+         cleared.
+         ============================================================ -->
+    <section id="view-login" class="view" hidden>
+      <div class="view-center">
+        <div class="brand">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2 L4 7 L12 12 L20 7 Z"/>
+            <path d="M4 12 L12 17 L20 12"/>
+            <path d="M4 17 L12 22 L20 17"/>
+          </svg>
+          <span>SynapseLearn</span>
+        </div>
+        <h2>Sign in</h2>
+        <p class="muted">Use the same account as the desktop app.</p>
+        <form id="loginForm" autocomplete="on">
+          <label class="field">
+            <span>Email</span>
+            <input id="loginEmail" type="email" required autocomplete="email" placeholder="you@example.com" />
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="••••••••" />
+          </label>
+          <p id="loginError" class="error" role="alert"></p>
+          <button id="loginSubmitBtn" class="btn btn-primary" type="submit">Sign in</button>
+        </form>
+        <button id="loginPasteTokenBtn" class="btn btn-ghost" type="button">Paste token instead</button>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         Paste-token view — manual fallback for users who already
+         logged in on the desktop and just want to reuse the JWT
+         without typing email + password again.
+         ============================================================ -->
+    <section id="view-paste-token" class="view" hidden>
+      <div class="view-center">
+        <h2>Paste a token</h2>
+        <p class="muted">Paste a JWT from your desktop app's DevTools console:</p>
+        <pre class="hint">localStorage.getItem('synapse.token')</pre>
+        <form id="pasteTokenForm">
+          <label class="field">
+            <span>JWT</span>
+            <textarea id="pasteTokenInput" rows="4" required spellcheck="false"></textarea>
+          </label>
+          <p id="pasteTokenError" class="error" role="alert"></p>
+          <div class="row">
+            <button type="button" id="pasteTokenCancelBtn" class="btn btn-ghost">Cancel</button>
+            <button type="submit" class="btn btn-primary">Use token</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         Chat view — the main workspace.
+         ============================================================ -->
+    <section id="view-chat" class="view" hidden>
+      <header class="chat-header">
+        <button id="sidebarToggleBtn" class="icon-btn" type="button" title="Threads" aria-label="Threads">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="3" y1="6" x2="21" y2="6"/>
+            <line x1="3" y1="12" x2="21" y2="12"/>
+            <line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+        <div class="chat-header-title">
+          <span class="logo">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2 L4 7 L12 12 L20 7 Z"/>
+              <path d="M4 12 L12 17 L20 12"/>
+              <path d="M4 17 L12 22 L20 17"/>
+            </svg>
+          </span>
+          <span id="chatHeaderTitle">SynapseLearn</span>
+        </div>
+        <div id="backendStatus" class="status-pill" data-status="unknown" title="Backend health">
+          <span class="dot"></span><span class="label">…</span>
+        </div>
+        <button id="newChatBtn" class="icon-btn" type="button" title="New chat" aria-label="New chat">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </button>
+        <button id="settingsBtn" class="icon-btn" type="button" title="Settings" aria-label="Settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+        <button id="logoutBtn" class="icon-btn" type="button" title="Sign out" aria-label="Sign out">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+        </button>
+        <!-- Dismiss the side panel itself. ``window.close()`` works
+             from Chrome MV3 side panels (the panel's window has a
+             closer), and is preferred over messaging the service
+             worker because it avoids the tab-id dance when the user
+             has multiple windows open. Auth state is preserved —
+             Close ≠ Sign out. -->
+        <button id="closePanelBtn" class="icon-btn" type="button" title="Close panel" aria-label="Close panel">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </header>
+
+      <!-- Threads drawer — toggled by sidebarToggleBtn. Sits on top
+           of the chat column on narrow widths. -->
+      <aside id="threadsDrawer" class="threads-drawer" hidden aria-label="Conversation history">
+        <div class="threads-header">
+          <span>Recent</span>
+          <div class="threads-header-actions">
+            <button id="threadsRefreshBtn" class="icon-btn-sm" type="button" title="Refresh" aria-label="Refresh threads">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="23 4 23 10 17 10"/>
+                <polyline points="1 20 1 14 7 14"/>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+              </svg>
+            </button>
+            <!-- Explicit close (×) inside the drawer. The hamburger
+                 toggle in the chat header is the open/close affordance;
+                 this × is a discoverable "dismiss this overlay" button
+                 that matches what most users expect when a drawer is
+                 open. -->
+            <button id="threadsCloseBtn" class="icon-btn-sm" type="button" title="Close threads" aria-label="Close threads">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"/>
+                <line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <ul id="threadsList" class="threads-list"></ul>
+        <p id="threadsEmpty" class="muted small" hidden>No conversations yet.</p>
+        <!-- Load-more for pagination. The threads sidebar used to
+             pull all 50 in one shot; with this in place we fetch
+             THREADS_PAGE_SIZE rows at a time and append until the
+             server reports ``has_more=false``. Hidden on page 1
+             when there are no more rows. -->
+        <button id="threadsLoadMoreBtn" class="threads-load-more" type="button" hidden>
+          Load more
+        </button>
+      </aside>
+
+      <main class="chat-main">
+       
+        <div id="messages" class="messages" hidden></div>
+
+        <div class="composer-wrap">
+          <div id="thinkingPanel" class="thinking-panel" hidden>
+            <div class="thinking-header">
+              <span>Thinking</span>
+              <button id="thinkingToggleBtn" class="icon-btn-sm" type="button" aria-label="Toggle">−</button>
+            </div>
+            <div id="thinkingList" class="thinking-list"></div>
+          </div>
+
+          <!-- Attached URLs (chip strip). Each chip represents a URL
+               the user has explicitly attached (via the attach-page
+               button or by typing a path / URL). Click × to remove.
+               The list is shown only when at least one URL is
+               attached. -->
+          <div id="attachedUrls" class="attached-urls" hidden aria-label="Attached URLs">
+            <!-- Populated dynamically as <span class="url-chip">...</span> -->
+          </div>
+
+          <div class="composer">
+            <button id="attachPageBtn" class="icon-btn" type="button"
+                    title="Attach the page you're currently reading"
+                    aria-label="Attach current page">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+              </svg>
+            </button>
+            <textarea
+              id="composerInput"
+              rows="1"
+              placeholder="Ask SynapseLearn… (📎 to attach the current page)"
+              autocomplete="off"
+              spellcheck="true"
+            ></textarea>
+            <button id="sendBtn" class="btn btn-primary btn-send" type="button" disabled>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13"/>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+              </svg>
+            </button>
+            <button id="stopBtn" class="btn btn-ghost btn-send" type="button" hidden>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="6" y="6" width="12" height="12" rx="1"/>
+              </svg>
+            </button>
+          </div>
+          <div class="composer-foot">
+            <select id="modelSelect" class="model-select" title="Choose model">
+              <option value="minimax-m3:cloud">minimax-m3:cloud</option>
+            </select>
+            <span id="composerHint" class="muted small">Enter to send · Shift+Enter for newline · 📎 to attach the current page</span>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <!-- ============================================================
+         Settings modal — opened from the gear icon. Lets the user
+         change the backend URL, paste a token, or sign out.
+         ============================================================ -->
+    <div id="settingsModal" class="modal" hidden>
+      <div class="modal-backdrop" data-close></div>
+      <div class="modal-panel" role="dialog" aria-labelledby="settingsTitle">
+        <header class="modal-head">
+          <h2 id="settingsTitle">Settings</h2>
+          <button class="icon-btn-sm" type="button" data-close aria-label="Close">×</button>
+        </header>
+        <div class="modal-body">
+          <label class="field">
+            <span>Backend URL</span>
+            <input id="settingsBackendInput" type="url" placeholder="http://localhost:8000" />
+            <p class="muted small">Where the FastAPI server is reachable. Default is the local dev server.</p>
+          </label>
+          <div class="row">
+            <button id="settingsSaveBtn" class="btn btn-primary" type="button">Save</button>
+            <button id="settingsSignOutBtn" class="btn btn-ghost" type="button">Sign out</button>
+          </div>
+          <hr class="hr" />
+          <p class="muted small">Signed in as <span id="settingsEmail">—</span></p>
+        </div>
+      </div>
+    </div>
+
+    <script src="session.js"></script>
+    <script src="api.js"></script>
+    <script src="markdown.js"></script>
+    <script src="sidepanel.js"></script>
+  </body>
+</html>
