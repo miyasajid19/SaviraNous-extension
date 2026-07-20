@@ -256,6 +256,20 @@
     delete: (quizId) => call('DELETE', `/quiz/${encodeURIComponent(quizId)}`),
   };
 
+  // --- Resource handoff (extension tab → desktop chat) ------------------------
+  // Mirrors backend/app/routes/resource_handoff.py.
+  //
+  // The extension never auto-publishes a tab — the user must press
+  // "Send current page to desktop". ``publish`` stores a one-shot
+  // record for the authenticated user; the desktop's source modal
+  // later calls ``consume`` (using its own auth context) to drain
+  // the value via GETDEL.
+  const resources = {
+    handoff: {
+      publish: (payload) => call('POST', '/resources/handoff', payload),
+    },
+  };
+
   // --- Health ----------------------------------------------------------------
   // Mirrors backend/app/routes/health.py. Used by the side panel's
   // startup probe to decide between #view-no-backend and #view-login.
@@ -264,7 +278,7 @@
     check: () => call('GET', '/health'),
   };
 
-  window.synapseApi = { auth, users, rag, ollama, profile, quiz, health };
+  window.synapseApi = { auth, users, rag, ollama, profile, quiz, resources, health };
   window.synapseApiSettings = {
     getBackendBase,
     setBackendBase,

@@ -5,13 +5,15 @@
 //   - #view-login      : own login form (no token in storage, no cookie)
 //   - #view-chat       : main chat workspace
 //
-// The chat view is a faithful subset of the desktop's chat experience:
-//   - Streaming /rag/chat/stream responses (NDJSON, same protocol)
-//   - Thinking panel with node_start / token / council_progress chips
-//   - Threads sidebar (recent conversations)
-//   - Model picker (loaded from /api/ollama/get_models)
-//   - Backend health pill in the header
-//   - Markdown rendering (reuses markdown.js verbatim)
+// The chat view is a faithful subset of the desktop's chat experience
+// but compacted for the narrow side-panel viewport:
+//   - Persistent left sidebar (brand, New chat CTA, Recent threads,
+//     user menu) instead of a drawer overlay.
+//   - Streaming /rag/chat/stream responses (NDJSON, same protocol).
+//   - Thinking panel with node_start / token / council_progress chips.
+//   - Markdown rendering (reuses markdown.js verbatim).
+//   - Model picker (loaded from /api/ollama/get_models).
+//   - Backend health pill in the thread header.
 //
 // Cross-app auth:
 //   - background.js mirrors the access_token cookie into storage
@@ -23,7 +25,7 @@
   'use strict';
 
   // ----------------------------------------------------------------
-  // Node label maps (mirrors frontend/chat.js:79-131)
+  // Node label maps (mirrors frontend/chat.js)
   // ----------------------------------------------------------------
   const RESPONSE_NODE = 'response';
   const HIPPOCAMPUS_NODE = 'hippocampus_writer';
@@ -88,43 +90,53 @@
   const noBackendSettingsBtn = $('#noBackendSettingsBtn');
   const noBackendDetail = $('#noBackendDetail');
 
-  const sidebarToggleBtn = $('#sidebarToggleBtn');
-  const newChatBtn = $('#newChatBtn');
-  const settingsBtn = $('#settingsBtn');
-  const logoutBtn = $('#logoutBtn');
-  const closePanelBtn = $('#closePanelBtn');
-  const backendStatus = $('#backendStatus');
-  const chatHeaderTitle = $('#chatHeaderTitle');
-
-  const threadsDrawer = $('#threadsDrawer');
-  const threadsList = $('#threadsList');
-  const threadsEmpty = $('#threadsEmpty');
+  // Sidebar
+  const pastChats = $('#pastChats');
+  const sidebarEmpty = $('#sidebarEmpty');
   const threadsRefreshBtn = $('#threadsRefreshBtn');
   const threadsLoadMoreBtn = $('#threadsLoadMoreBtn');
-  const threadsCloseBtn = $('#threadsCloseBtn');
+  const newChatBtn = $('#newChatBtn');
+  const sidebarUserMenu = $('#sidebarUserMenu');
+  const userMenu = $('#userMenu');
+  const sidebarUserName = $('#sidebarUserName');
+  const sidebarUserEmail = $('#sidebarUserEmail');
+  const sidebarUserAvatarLetter = $('#sidebarUserAvatarLetter');
+  const sidebarToggleBtn = $('#sidebarToggleBtn');
+  // #view-chat itself carries the .app-shell class (see sidepanel.html),
+  // not a descendant, so reference the view directly.
+  const appShell = viewChat;
 
-  // Pagination state. ``threadsOffset`` is the next-row cursor we
-  // send to the backend (rows already loaded into the list);
-  // ``threadsHasMore`` mirrors the server's ``has_more`` flag so we
-  // know whether to show Load-more at all; ``threadsLoading`` guards
-  // against double clicks while a page is in flight.
-  const THREADS_PAGE_SIZE = 20;
-  let threadsOffset = 0;
-  let threadsHasMore = false;
-  let threadsLoading = false;
-
-  const emptyStateEl = $('#emptyState'); // may be null — recent builds dropped the "Ask anything" empty state in favour of plain chat-only layout
+  // Main column
+  const backendStatus = $('#backendStatus');
+  const threadTitle = $('#threadTitle');
+  const threadSub = $('#threadSub');
   const messagesEl = $('#messages');
+  const emptyStateEl = $('#emptyState');
+  const jumpToBottomBtn = $('#jumpToBottomBtn');
+
+  // Thinking panel
+  const thinkingPanel = $('#thinkingPanel');
+  const thinkingList = $('#thinkingList');
+  const thinkingCurrentNode = $('#thinkingCurrentNode');
+  const thinkingSummaryText = $('#thinkingSummaryText');
+
+  // Composer
   const composerInput = $('#composerInput');
   const sendBtn = $('#sendBtn');
   const stopBtn = $('#stopBtn');
-  const thinkingPanel = $('#thinkingPanel');
-  const thinkingList = $('#thinkingList');
-  const thinkingToggleBtn = $('#thinkingToggleBtn');
   const modelSelect = $('#modelSelect');
   const attachPageBtn = $('#attachPageBtn');
   const attachedUrlsEl = $('#attachedUrls');
+  const handoffDesktopBtn = $('#handoffDesktopBtn');
+  const handoffStatus = $('#handoffStatus');
+  const handoffStatusText = $('#handoffStatusText');
+  const handoffStatusDismiss = $('#handoffStatusDismiss');
+  const composerHint = $('#composerHint');
 
+  // Modal
+  const settingsBtn = $('#settingsBtn');
+  const logoutBtn = $('#logoutBtn');
+  const closePanelBtn = $('#closePanelBtn');
   const settingsModal = $('#settingsModal');
   const settingsBackendInput = $('#settingsBackendInput');
   const settingsSaveBtn = $('#settingsSaveBtn');
@@ -132,19 +144,22 @@
   const settingsEmail = $('#settingsEmail');
 
   // ----------------------------------------------------------------
-  // App state
+  // Pagination + app state
   // ----------------------------------------------------------------
+  const THREADS_PAGE_SIZE = 20;
+  let threadsOffset = 0;
+  let threadsHasMore = false;
+  let threadsLoading = false;
+
   let threadId = null;            // active thread_id for /chat/stream
   let isStreaming = false;
-  let currentStreamReader = null; // AbortController would also work; we cancel the reader
-  let pendingNodes = new Map();   // node name -> chip element (for council/think panel)
+  let currentStreamReader = null;
+  let pendingNodes = new Map();   // node name -> chip element
   let sessionsPollHandle = null;
+
   // Attached URLs the user has explicitly attached to the next
-  // message. Cleared after each successful send. Each entry:
+  // message. Cleared after each successful send.
   //   { original: string, cleaned: string, kind: 'web'|'pdf'|'youtube'|'path'|'unsupported' }
-  // `original` is the URL exactly as captured (displayed in the chip);
-  // `cleaned` is what gets sent to the backend (with `file:///` stripped,
-  // trailing slashes trimmed, etc.).
   let attachedUrls = [];
 
   // ----------------------------------------------------------------
@@ -166,8 +181,7 @@
   async function bootstrap() {
     wireEvents();
 
-    // 1. Health probe — separate from auth. If the backend is down,
-    //    show #view-no-backend regardless of whether we have a token.
+    // 1. Health probe — separate from auth.
     const health = await window.synapseApi.health.check();
     if (!health.ok) {
       noBackendDetail.textContent =
@@ -188,8 +202,7 @@
       showView('login');
     }
 
-    // 3. Background health polling — every 20s, just to update the
-    //    status pill. Cheap because /health is one round trip.
+    // 3. Background health polling.
     if (sessionsPollHandle) clearInterval(sessionsPollHandle);
     sessionsPollHandle = setInterval(pollBackendHealth, 20000);
   }
@@ -213,23 +226,28 @@
   // Enter chat (after auth)
   // ----------------------------------------------------------------
   async function enterChat(session) {
-    // Best-effort: hydrate email/role from the backend if we only
-    // have a token (e.g. cookie-mirrored). Silent on failure — we
-    // already have a valid token, that's enough for chat.
-    if (!session.email || !session.role) {
+    // Best-effort: hydrate email from the backend if we only have
+    // a token (e.g. cookie-mirrored).
+    if (!session.email) {
       try {
         const profile = await window.synapseApi.users.getProfile();
         if (profile.ok && profile.data) {
           const d = profile.data;
           await window.synapseSession.patchSession({
             email: d.email || session.email || '',
-            role: session.role || 'user',
           });
           session.email = d.email || session.email || '';
         }
       } catch (_) { /* non-fatal */ }
     }
 
+    // Reflect session in the sidebar user block.
+    if (sidebarUserEmail) sidebarUserEmail.textContent = session.email || '';
+    if (sidebarUserName) {
+      const name = session.email ? session.email.split('@')[0] : 'You';
+      sidebarUserName.textContent = name;
+      sidebarUserAvatarLetter.textContent = (name[0] || 'S').toUpperCase();
+    }
     settingsEmail.textContent = session.email || '(signed in)';
 
     // Resolve the backend URL into the settings input.
@@ -238,9 +256,7 @@
 
     showView('chat');
 
-    // Load Ollama models + threads in parallel. Failures are
-    // non-fatal — the chat input still works with the default
-    // model.
+    // Load Ollama models + threads in parallel.
     Promise.all([
       loadModelList().catch(() => {}),
       loadRecentThreads({ reset: true }).catch(() => {}),
@@ -271,9 +287,6 @@
         email,
         role: 'user',
       });
-      // The backend also sets the access_token cookie — no extra
-      // work needed; background.js's listener will pick that up
-      // on the next cookie change event too.
       await enterChat({ token: r.data.token, email, role: 'user' });
     } catch (err) {
       loginError.textContent = err && err.message ? err.message : 'Login failed.';
@@ -299,7 +312,6 @@
       pasteTokenError.textContent = 'That doesn\'t look like a valid or non-expired JWT.';
       return;
     }
-    // Decode email from JWT payload if available.
     const payload = window.synapseSession.decodeJwt(raw) || {};
     await window.synapseSession.writeSession({
       token: raw,
@@ -310,19 +322,16 @@
   }
 
   async function handleLogout() {
-    if (isStreaming) {
-      cancelStream();
-    }
+    if (isStreaming) cancelStream();
     try {
       await window.synapseApi.auth.logout();
-    } catch (_) { /* swallow — local clear is what matters */ }
+    } catch (_) { /* swallow */ }
     await window.synapseSession.clearSession();
-    // Reset chat surface for next login.
     messagesEl.innerHTML = '';
-    messagesEl.hidden = true;
     if (emptyStateEl) emptyStateEl.hidden = false;
     threadId = null;
     closeSettingsModal();
+    closeUserMenu();
     showView('login');
   }
 
@@ -331,6 +340,7 @@
   // ----------------------------------------------------------------
   function openSettingsModal() {
     settingsModal.hidden = false;
+    closeUserMenu();
   }
   function closeSettingsModal() {
     settingsModal.hidden = true;
@@ -346,9 +356,6 @@
       settingsBackendInput.focus();
       return;
     }
-    // Re-probe health with the new URL. If it succeeds, jump
-    // straight to login; if it fails, the no-backend view makes
-    // the failure visible.
     closeSettingsModal();
     await pollBackendHealth();
     const r = await window.synapseApi.health.check();
@@ -362,13 +369,77 @@
   }
 
   // ----------------------------------------------------------------
+  // User menu (popover)
+  // ----------------------------------------------------------------
+  function toggleUserMenu() {
+    userMenu.hidden = !userMenu.hidden;
+    sidebarUserMenu.setAttribute('aria-expanded', String(!userMenu.hidden));
+  }
+  function closeUserMenu() {
+    if (userMenu.hidden) return;
+    userMenu.hidden = true;
+    sidebarUserMenu.setAttribute('aria-expanded', 'false');
+  }
+
+  // ----------------------------------------------------------------
+  // Sidebar collapse toggle — mirrors the desktop sidebar's
+  // collapse behaviour. State persists in chrome.storage.local
+  // so the user's preference survives panel reloads.
+  // ----------------------------------------------------------------
+  const SIDEBAR_STATE_KEY = 'synapseSidebarCollapsed';
+
+  function setSidebarCollapsed(collapsed, opts) {
+    if (!appShell) return;
+    appShell.classList.toggle('is-sidebar-collapsed', !!collapsed);
+    // Single toggle button in the thread header — its icon morphs
+    // between ≡ (≡≡≡) and ✕ via CSS so the aria label only needs
+    // to track which action clicking will perform next.
+    if (sidebarToggleBtn) {
+      sidebarToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+      sidebarToggleBtn.title = collapsed ? 'Show sidebar' : 'Hide sidebar';
+      sidebarToggleBtn.setAttribute(
+        'aria-label',
+        collapsed ? 'Show sidebar' : 'Hide sidebar'
+      );
+    }
+    if (!opts || !opts.skipPersist) {
+      try {
+        chrome.storage.local.set({ [SIDEBAR_STATE_KEY]: !!collapsed });
+      } catch (_) { /* non-fatal */ }
+    }
+  }
+
+  function toggleSidebar(opts) {
+    if (!appShell) return;
+    const willCollapse = !appShell.classList.contains('is-sidebar-collapsed');
+    setSidebarCollapsed(willCollapse);
+    // Focus management: the toggle button is the single control and
+    // it stays rendered at all times (its icon morphs in place), so
+    // returning focus to it after a state change keeps keyboard
+    // users anchored to the control they just pressed.
+    if (opts && opts.returnFocusToToggle && sidebarToggleBtn) {
+      // requestAnimationFrame waits for the layout transition to
+      // settle so the focused element isn't inside an opacity:0
+      // ancestor that's about to lose pointer events.
+      requestAnimationFrame(() => sidebarToggleBtn.focus());
+    }
+  }
+
+  // Restore the persisted state on boot.
+  try {
+    chrome.storage.local.get(SIDEBAR_STATE_KEY, (data) => {
+      if (chrome.runtime.lastError) return;
+      const collapsed = !!(data && data[SIDEBAR_STATE_KEY]);
+      setSidebarCollapsed(collapsed, { skipPersist: true });
+    });
+  } catch (_) { /* storage may be unavailable in some contexts */ }
+
+  // ----------------------------------------------------------------
   // Model selector
   // ----------------------------------------------------------------
   async function loadModelList() {
     const r = await window.synapseApi.ollama.listModels();
     if (!r.ok || !r.data) return;
-    // Ollama /get_models returns either a bare list or a { models: [...] }
-    // envelope — handle both.
     let models = r.data;
     if (!Array.isArray(models) && models && Array.isArray(models.models)) {
       models = models.models;
@@ -390,7 +461,7 @@
   }
 
   // ----------------------------------------------------------------
-  // Threads sidebar
+  // Threads sidebar (now a permanent list inside .app-sidebar)
   // ----------------------------------------------------------------
   async function loadRecentThreads({ reset = true } = {}) {
     if (threadsLoading) return;
@@ -413,8 +484,8 @@
       renderThreadsEmpty();
       renderLoadMore();
       if (threadId) {
-        const item = threadsList.querySelector(
-          `.thread-item[data-thread-id="${cssEscape(threadId)}"]`
+        const item = pastChats.querySelector(
+          `.past-chat-item[data-thread-id="${cssEscape(threadId)}"]`
         );
         if (item) item.classList.add('is-active');
       }
@@ -429,39 +500,65 @@
   }
 
   function renderThreads(threads, { reset }) {
-    if (reset) threadsList.innerHTML = '';
+    if (reset) pastChats.innerHTML = '';
     for (const t of threads) {
-      // De-dupe by thread id — pagination appends may overlap with
-      // already-rendered rows if the user fires refresh mid load-more.
-      const sel = `.thread-item[data-thread-id="${cssEscape(t.thread_id)}"]`;
-      if (threadsList.querySelector(sel)) continue;
+      const sel = `.past-chat-item[data-thread-id="${cssEscape(t.thread_id)}"]`;
+      if (pastChats.querySelector(sel)) continue;
+
       const li = document.createElement('li');
-      li.className = 'thread-item';
+      li.className = 'past-chat-item';
       if (t.thread_id === threadId) li.classList.add('is-active');
       li.dataset.threadId = t.thread_id;
 
-      const title = document.createElement('div');
-      title.className = 'title';
+      const title = document.createElement('span');
+      title.className = 'past-chat-title';
       title.textContent = t.title || t.preview || 'Untitled chat';
 
-      const meta = document.createElement('div');
-      meta.className = 'meta';
-      const when = formatRelativeTime(t.updated_at || t.created_at);
-      meta.textContent = when;
+      const meta = document.createElement('span');
+      meta.className = 'past-chat-meta';
+      meta.textContent = formatRelativeTime(t.updated_at || t.created_at);
+
+      const del = document.createElement('button');
+      del.className = 'past-chat-delete';
+      del.type = 'button';
+      del.title = 'Delete this chat';
+      del.setAttribute('aria-label', 'Delete chat');
+      del.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" '
+        + 'stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+        + 'stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/>'
+        + '<path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"/>'
+        + '<path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+      del.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deleteThread(t.thread_id);
+      });
 
       li.appendChild(title);
       li.appendChild(meta);
+      li.appendChild(del);
       li.addEventListener('click', () => openThread(t.thread_id));
-      threadsList.appendChild(li);
+      pastChats.appendChild(li);
     }
   }
 
   function renderThreadsEmpty() {
-    threadsEmpty.hidden = threadsList.children.length > 0;
+    sidebarEmpty.hidden = pastChats.children.length > 0;
   }
 
   function renderLoadMore() {
-    threadsLoadMoreBtn.hidden = !(threadsHasMore && threadsList.children.length > 0);
+    threadsLoadMoreBtn.hidden = !(threadsHasMore && pastChats.children.length > 0);
+  }
+
+  async function deleteThread(tid) {
+    const li = pastChats.querySelector(`.past-chat-item[data-thread-id="${cssEscape(tid)}"]`);
+    if (!li) return;
+    const title = li.querySelector('.past-chat-title')?.textContent || 'this chat';
+    if (!confirm(`Delete "${title}"? This can't be undone.`)) return;
+    try {
+      await window.synapseApi.rag.threads.delete(tid);
+    } catch (_) { /* swallow — fall through to refresh */ }
+    if (threadId === tid) startNewChat();
+    await loadRecentThreads({ reset: true });
   }
 
   function formatRelativeTime(iso) {
@@ -478,39 +575,28 @@
   async function openThread(tid) {
     if (isStreaming) cancelStream();
     threadId = tid;
+    closeUserMenu();
     messagesEl.innerHTML = '';
     if (emptyStateEl) emptyStateEl.hidden = true;
-    messagesEl.hidden = false;
     thinkingPanel.hidden = true;
     thinkingList.innerHTML = '';
 
     // Reflect active state in the sidebar.
-    $$('#threadsList .thread-item').forEach((el) => {
+    $$('#pastChats .past-chat-item').forEach((el) => {
       el.classList.toggle('is-active', el.dataset.threadId === tid);
     });
 
     // Show a transient "loading" bubble until the history lands.
-    // ``appendMessage`` returns the inner `.bubble` (so send-time
-    // callers can write into it), but the *direct* child of
-    // ``messagesEl`` is the surrounding `.msg` wrapper — we keep
-    // a handle to that wrapper so the cleanup below removes the
-    // right node (otherwise ``messagesEl.removeChild(bubble)``
-    // throws "bubble is not a child of messagesEl" and we leak
-    // the loading row on screen).
     const loadingBubble = appendMessage('assistant', '_Loading conversation…_');
     const loadingWrap = loadingBubble.closest('.msg') || loadingBubble;
 
     try {
       const r = await window.synapseApi.rag.loadPastConversation(tid);
-      if (loadingWrap.parentNode === messagesEl) {
-        messagesEl.removeChild(loadingWrap);
-      }
+      if (loadingWrap.parentNode === messagesEl) messagesEl.removeChild(loadingWrap);
       if (!r.ok || !r.data) {
         appendMessage('assistant', `_Failed to load: ${r.message || 'unknown error'}_`);
         return;
       }
-      // /load_past_conversation returns either an array of {role, content}
-      // or an object with a messages field. Handle both.
       let msgs = r.data;
       if (!Array.isArray(msgs) && msgs && Array.isArray(msgs.messages)) {
         msgs = r.data.messages;
@@ -523,17 +609,20 @@
         const role = (m.role === 'user' || m.type === 'human') ? 'user' : 'assistant';
         appendMessage(role, m.content || m.text || '');
       }
-      // Restore the active-state highlight that the clearing of
-      // ``messagesEl.innerHTML`` wiped out (none, in practice, since
-      // only the chat column clears — but cheap insurance).
-      $$('#threadsList .thread-item').forEach((el) => {
+      $$('#pastChats .past-chat-item').forEach((el) => {
         el.classList.toggle('is-active', el.dataset.threadId === tid);
       });
+      // Update the thread header title from the first user message.
+      const firstUser = msgs.find((m) => m.role === 'user' || m.type === 'human');
+      if (firstUser) {
+        const short = (firstUser.content || firstUser.text || '').slice(0, 60);
+        threadTitle.textContent = short || 'Conversation';
+      } else {
+        threadTitle.textContent = 'Conversation';
+      }
       scrollMessagesToEnd();
     } catch (err) {
-      if (loadingWrap.parentNode === messagesEl) {
-        messagesEl.removeChild(loadingWrap);
-      }
+      if (loadingWrap.parentNode === messagesEl) messagesEl.removeChild(loadingWrap);
       appendMessage('assistant', `_Failed to load: ${err && err.message ? err.message : 'unknown'}_`);
     }
   }
@@ -542,41 +631,16 @@
     if (isStreaming) cancelStream();
     threadId = null;
     messagesEl.innerHTML = '';
-    messagesEl.hidden = true;
     if (emptyStateEl) emptyStateEl.hidden = false;
     thinkingPanel.hidden = true;
     thinkingList.innerHTML = '';
-    // A new chat starts fresh — drop any URLs the user attached but
-    // hadn't sent yet.
+    threadTitle.textContent = 'New conversation';
+    threadSub.textContent = 'Ask Synapse anything — explanations, summaries, deep dives.';
     clearAttachedUrls();
-    // Clear active thread on the backend so the next /chat mints a
-    // fresh one. /new_thread_id is a stateless mint — we want the
-    // active pointer cleared so /chat resolves to a fresh uuid7.
+    closeUserMenu();
     try { await window.synapseApi.rag.activeThread.delete(); } catch (_) {}
-    $$('#threadsList .thread-item').forEach((el) => el.classList.remove('is-active'));
+    $$('#pastChats .past-chat-item').forEach((el) => el.classList.remove('is-active'));
     composerInput.focus();
-  }
-
-  function closeThreadsDrawer() {
-    if (threadsDrawer.hidden) return;
-    threadsDrawer.hidden = true;
-  }
-
-  function toggleThreadsDrawer() {
-    threadsDrawer.hidden = !threadsDrawer.hidden;
-  }
-
-  function onDocumentClickForDrawer(e) {
-    // Click-outside-to-close for the threads overlay. Only fires when
-    // the drawer is actually open (cheap microcheck first).
-    if (threadsDrawer.hidden) return;
-    const target = e.target;
-    // Clicks inside the drawer or on the controls that own the
-    // drawer state don't close it.
-    if (target && threadsDrawer.contains(target)) return;
-    if (target && sidebarToggleBtn.contains(target)) return;
-    if (target && threadsCloseBtn.contains(target)) return;
-    closeThreadsDrawer();
   }
 
   // ----------------------------------------------------------------
@@ -591,24 +655,29 @@
     const wrap = document.createElement('div');
     wrap.className = `msg msg-${role}`;
 
+    const avatar = document.createElement('div');
+    avatar.className = 'msg-avatar';
+    avatar.textContent = role === 'user' ? 'You' : 'S';
+
+    const bubbleWrap = document.createElement('div');
+    bubbleWrap.className = 'msg-bubble-wrap';
+
     const bubble = document.createElement('div');
-    bubble.className = 'bubble';
-    if (text && /[\\\n]/.test(text)) {
+    bubble.className = 'msg-bubble msg-response-bubble';
+    if (text && /[\\\n*_`<>#]/.test(text)) {
       bubble.appendChild(md(text));
     } else {
       bubble.textContent = text || '';
     }
 
-    const avatar = document.createElement('div');
-    avatar.className = 'avatar';
-    avatar.textContent = role === 'user' ? 'You' : 'S';
+    bubbleWrap.appendChild(bubble);
 
     if (role === 'user') {
-      wrap.appendChild(bubble);
+      wrap.appendChild(bubbleWrap);
       wrap.appendChild(avatar);
     } else {
       wrap.appendChild(avatar);
-      wrap.appendChild(bubble);
+      wrap.appendChild(bubbleWrap);
     }
     messagesEl.appendChild(wrap);
     scrollMessagesToEnd();
@@ -616,10 +685,23 @@
   }
 
   function scrollMessagesToEnd() {
-    // Defer to next frame so newly-appended nodes have their height.
     requestAnimationFrame(() => {
       messagesEl.scrollTop = messagesEl.scrollHeight;
+      hideJumpToBottom();
     });
+  }
+
+  function hideJumpToBottom() {
+    jumpToBottomBtn.hidden = true;
+  }
+
+  function maybeShowJumpToBottom() {
+    // Show the button when the user has scrolled up enough that the
+    // bottom of the messages container is more than ~80px out of view.
+    const distance = messagesEl.scrollHeight
+      - messagesEl.scrollTop
+      - messagesEl.clientHeight;
+    if (distance > 80) jumpToBottomBtn.hidden = false;
   }
 
   // ----------------------------------------------------------------
@@ -631,9 +713,6 @@
   }
 
   function updateSendEnabled() {
-    // Enable send when there's text in the composer OR at least one
-    // attached URL — a user might want to send "just the URL" to
-    // load it into PFC without typing any extra context.
     const hasText = composerInput.value.trim().length > 0;
     const hasAttachment = attachedUrls.length > 0;
     sendBtn.disabled = (!hasText && !hasAttachment) || isStreaming;
@@ -646,14 +725,6 @@
     const rawText = (text || '').trim();
     if (!rawText && !attachedUrls.length) return;
 
-    // Append the cleaned URLs to the user-visible query text. The
-    // path_judger already extracts URLs from the query text, so this
-    // makes the attachment "self-announcing" — even a conversational
-    // query like "load this pdf" gets routed to the right loader
-    // because the path is now visible at the end of the text. We
-    // ALSO send the URLs in the explicit ``body.urls`` field (see
-    // below) for defense-in-depth: the path_judger merges both
-    // sources and prefers the explicit ones.
     let promptText = rawText;
     if (attachedUrls.length) {
       const urlBlock = attachedUrls
@@ -670,25 +741,20 @@
     isStreaming = true;
     updateSendEnabled();
 
-    // Append the user bubble immediately. The bubble shows the
-    // *augmented* prompt (rawText + URL lines) so the user can see
-    // exactly what was sent to the backend.
+    // Empty state hidden on first send.
     if (emptyStateEl) emptyStateEl.hidden = true;
-    messagesEl.hidden = false;
-    appendMessage('user', promptText);
+    threadSub.textContent = '';
 
-    // Set up the assistant bubble that streaming will fill in.
+    appendMessage('user', promptText);
     const assistantBubble = appendMessage('assistant', '');
 
-    // Reset the thinking panel.
     thinkingPanel.hidden = false;
+    thinkingPanel.open = false; // start collapsed
     thinkingList.innerHTML = '';
+    thinkingCurrentNode.textContent = 'Thinking…';
+    thinkingSummaryText.textContent = '';
     pendingNodes.clear();
 
-    // Track accumulated text per node so we can dedupe echoed chunks
-    // (same dedupe the backend does in rag.py:766-795, but we
-    // repeat it client-side because some LLM providers emit the
-    // full accumulated text at the end of every chunk).
     const runningTextByNode = new Map();
 
     const body = {
@@ -696,12 +762,6 @@
       model_name: modelSelect.value || 'minimax-m3:cloud',
     };
     if (threadId) body.thread_id = threadId;
-    // Attached URLs (from the attach-page button or any manual
-    // dedupe). We send the *cleaned* form so the backend loaders
-    // get a path/URL they can actually consume (e.g. ``C:/...``
-    // not ``file:///C:/...``). Redundant with the query-text
-    // append above — but the path_judger merges both and the
-    // explicit list is the source of truth.
     if (attachedUrls.length) {
       body.urls = attachedUrls.map((u) => u.cleaned);
     }
@@ -727,26 +787,23 @@
       isStreaming = false;
       currentStreamReader = null;
       updateSendEnabled();
-      // The URLs we attached for this turn are now baked into the
-      // thread's PFC (via the loader). They were a one-shot
-      // attachment — drop them so the next message starts fresh.
-      // If the user wants to attach the same URL again they can
-      // re-click the attach button (or pick a follow-up question
-      // that re-uses the PFC entry, which ``retrieve_only`` will
-      // route to automatically).
       if (attachedUrls.length) clearAttachedUrls();
       if (opts && opts.error) {
-        // Don't overwrite an already-streamed assistant reply with
-        // an error — the user can see what arrived.
         const cur = assistantBubble.textContent || '';
         if (!cur || !gotAnyToken) {
           assistantBubble.textContent = `_Error: ${opts.error}_`;
         }
       }
-      // Refresh thread list (new thread might have been minted).
+      // Thinking panel collapses after streaming ends.
+      thinkingPanel.open = false;
+      thinkingCurrentNode.textContent = 'Done';
+      thinkingSummaryText.textContent = '';
+
       loadRecentThreads({ reset: true }).catch(() => {});
       if (threadId) {
-        const item = $(`#threadsList .thread-item[data-thread-id="${cssEscape(threadId)}"]`);
+        const item = pastChats.querySelector(
+          `.past-chat-item[data-thread-id="${cssEscape(threadId)}"]`
+        );
         if (item) item.classList.add('is-active');
       }
     };
@@ -771,6 +828,8 @@
 
           if (ev.type === 'node_start' && typeof ev.node === 'string') {
             currentNode = ev.node;
+            const label = COUNCIL_NODE_LABELS[ev.node] || NODE_LABELS[ev.node] || ev.node;
+            thinkingCurrentNode.textContent = label;
             if (ev.node !== RESPONSE_NODE && ev.node !== HIPPOCAMPUS_NODE) {
               addOrUpdateNodeChip(ev.node, 'pending');
             }
@@ -779,14 +838,8 @@
             const text = ev.text || '';
             if (!text) continue;
             gotAnyToken = true;
-            if (node === HIPPOCAMPUS_NODE) {
-              // Don't render hippocampus narrative in the assistant
-              // bubble — it's the session-memory channel. We still
-              // track it for completeness but discard.
-              continue;
-            }
+            if (node === HIPPOCAMPUS_NODE) continue;
             if (node === RESPONSE_NODE || !node) {
-              // Append to assistant bubble with dedupe.
               const running = runningTextByNode.get(node || RESPONSE_NODE) || '';
               if (text === running) continue;
               if (running && text.startsWith(running)) {
@@ -800,20 +853,14 @@
               assistantBubble.appendChild(md(newRunning));
               scrollMessagesToEnd();
             } else {
-              // Non-response token — treat as a chip update for
-              // council-style nodes.
               addOrUpdateNodeChip(node, 'done', text);
             }
           } else if (ev.type === 'council_progress') {
             handleCouncilProgress(ev);
           } else if (ev.type === 'state_snapshot') {
-            // PFC + LTM updates — could render a chip counter; for
-            // v1 we just stash the count somewhere if we want it.
             if (ev.prefrontal_cortex && typeof ev.prefrontal_cortex === 'object') {
               const n = Object.keys(ev.prefrontal_cortex).length;
-              if (n > 0) {
-                addOrUpdateNodeChip('memory_node', 'done', `${n} sources`);
-              }
+              if (n > 0) addOrUpdateNodeChip('memory_node', 'done', `${n} sources`);
             }
           }
         }
@@ -825,20 +872,14 @@
       try { reader.releaseLock(); } catch (_) { /* ignore */ }
     }
 
-    // Update header title with the first chunk of the prompt for
-    // easy identification in the sidebar.
     if (promptText) {
       const short = promptText.length > 60 ? promptText.slice(0, 57) + '…' : promptText;
-      chatHeaderTitle.textContent = short;
-      // Rename the thread server-side (best-effort).
+      threadTitle.textContent = short;
       renameActiveThreadSafe(short);
     }
   }
 
   async function renameActiveThreadSafe(title) {
-    // We don't know the thread_id until /chat resolves one. After
-    // the stream settles, we can read the active thread from the
-    // backend and rename it.
     try {
       const r = await window.synapseApi.rag.activeThread.get();
       const tid = r && r.data && r.data.thread_id;
@@ -855,7 +896,7 @@
   }
 
   // ----------------------------------------------------------------
-  // Thinking panel
+  // Thinking panel chips
   // ----------------------------------------------------------------
   function addOrUpdateNodeChip(node, status, extraText) {
     let chip = pendingNodes.get(node);
@@ -873,14 +914,11 @@
     if (extraText) {
       chip.textContent = `${label} — ${extraText}`;
     } else if (status === 'done') {
-      // Replace label only if no extra text was supplied.
       chip.textContent = label;
     }
   }
 
   function handleCouncilProgress(ev) {
-    // ev may carry source="ai_council" and node=<sub-node>; the
-    // sub-node label lives in ev.node or ev.stage.
     const node = ev.node || ev.stage || 'council';
     const label = COUNCIL_NODE_LABELS[node] || node;
     const status = ev.status === 'complete' ? 'done' : 'pending';
@@ -889,46 +927,30 @@
   }
 
   function cssEscape(s) {
-    // Minimal CSS attr-selector escape. The thread_id is a uuid7
-    // or "Branch of ..."-derived string — colons in "Branch of X"
-    // would break an unescaped selector.
     if (typeof CSS !== 'undefined' && CSS.escape) return CSS.escape(s);
     return String(s).replace(/[^a-zA-Z0-9_-]/g, (c) => `\\${c}`);
   }
 
   // ----------------------------------------------------------------
-  // Attached URLs — capture, classify, render, strip, remove
+  // Attached URLs
   // ----------------------------------------------------------------
-
-  // Normalise a URL captured from a tab into the form the backend
-  // loaders actually want. The key transformation is stripping
-  // ``file:///`` so PyPDFLoader (which expects a filesystem path)
-  // can read the file: ``file:///C:/Users/miyas/Downloads/Resume.pdf``
-  // becomes ``C:/Users/miyas/Downloads/Resume.pdf``.
   function normaliseAttachedUrl(rawUrl) {
     if (!rawUrl || typeof rawUrl !== 'string') return null;
     let url = rawUrl.trim();
     if (!url) return null;
 
-    // Strip the file:// scheme — backend loaders want filesystem paths.
     if (/^file:\/\/\//i.test(url)) {
       url = url.replace(/^file:\/\/\//i, '');
     } else if (/^file:\/\//i.test(url)) {
-      // file://localhost/C:/... — also strip
       url = url.replace(/^file:\/\//i, '');
     }
-    // On Windows the path starts with the drive letter followed by
-    // a forward slash (e.g. "C:/Users/..."). decodeURIComponent
-    // turns %20 back into a space etc. — same handling as WebBaseLoader.
     try { url = decodeURIComponent(url); } catch (_) { /* leave as-is */ }
 
     let kind = 'unsupported';
     if (/^https?:\/\//i.test(url)) {
-      // YouTube URL? The backend has a dedicated loader.
       if (/(?:youtube\.com|youtu\.be)/i.test(url)) kind = 'youtube';
       else kind = 'web';
     } else if (/^[A-Za-z]:[\\/]/.test(url) || url.startsWith('/')) {
-      // Plain filesystem path. Classify by extension.
       if (/\.pdf(\?|$|#)/i.test(url)) kind = 'pdf';
       else kind = 'path';
     }
@@ -938,8 +960,6 @@
   function addAttachedUrl(rawUrl) {
     const norm = normaliseAttachedUrl(rawUrl);
     if (!norm) return;
-    // Dedupe against already-attached URLs (case-insensitive on the
-    // cleaned form).
     const cleanedKey = norm.cleaned.toLowerCase();
     if (attachedUrls.some((u) => u.cleaned.toLowerCase() === cleanedKey)) {
       flashAttachHint('Already attached');
@@ -986,7 +1006,7 @@
       const label = document.createElement('span');
       label.className = 'url-label';
       label.textContent = u.cleaned;
-      label.title = u.original; // full original on hover
+      label.title = u.original;
 
       const remove = document.createElement('button');
       remove.type = 'button';
@@ -1003,27 +1023,17 @@
   }
 
   function flashAttachHint(msg) {
-    // Brief inline feedback in the composer hint line. The next
-    // user interaction clears it (the message text never lingers
-    // more than a few seconds).
-    const hint = $('#composerHint');
-    if (!hint) return;
-    const original = hint.textContent;
-    hint.textContent = msg;
-    hint.style.color = 'var(--accent)';
+    if (!composerHint) return;
+    const original = composerHint.textContent;
+    composerHint.textContent = msg;
+    composerHint.style.color = 'var(--accent)';
     setTimeout(() => {
-      hint.textContent = original;
-      hint.style.color = '';
+      composerHint.textContent = original;
+      composerHint.style.color = '';
     }, 1800);
   }
 
   async function attachActiveTab() {
-    // Manifest declares the ``tabs`` permission; chrome.tabs.query
-    // returns one entry per window's active tab when called with
-    // { active: true, currentWindow: true }. ``lastFocusedWindow``
-    // ensures we get the active tab in the window the user is
-    // looking at (which may not be the same as currentWindow when
-    // the side panel was opened from a different window).
     try {
       const tabs = await chrome.tabs.query({
         active: true,
@@ -1034,8 +1044,6 @@
         flashAttachHint('No active tab');
         return;
       }
-      // Refuse chrome://, about:, chrome-extension://, etc. — these
-      // aren't useful to the agent and may have permissions issues.
       const scheme = (new URL(tab.url)).protocol.toLowerCase();
       if (scheme !== 'http:' && scheme !== 'https:' && scheme !== 'file:') {
         flashAttachHint(`Can't attach ${scheme.replace(':', '')} URL`);
@@ -1048,6 +1056,194 @@
       flashAttachHint('Couldn\'t read active tab');
     }
   }
+
+  // ----------------------------------------------------------------
+  // Resource handoff (extension → desktop)
+  // ----------------------------------------------------------------
+  //
+  // The user opts in every time by clicking the desktop icon next
+  // to the attach button. The extension never publishes a tab on
+  // its own — it's a deliberate, single-shot, authenticated action.
+  //
+  // The backend infers the actual kind (pdf | youtube | website)
+  // from the URL — we still pass our best-guess so the request
+  // matches Pydantic's "kind" enum, but the server is the source
+  // of truth and rejects mismatches.
+
+  // Map any browser tab URL to { kind, url, title }. Reuses the
+  // same scheme rules as normaliseAttachedUrl but produces the
+  // three-valued enum the resource handoff endpoint expects. Local
+  // non-PDF paths are intentionally unsupported here (they don't
+  // belong in the desktop quick-action flow).
+  function classifyHandoffUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return null;
+    let url = rawUrl.trim();
+    if (!url) return null;
+
+    const schemaNote = {
+      unsupported: null,
+    };
+
+    // http(s)://host/path first — most common case.
+    if (/^https?:\/\//i.test(url)) {
+      try {
+        const parsed = new URL(url);
+        const host = (parsed.hostname || '').toLowerCase();
+        const path = (parsed.pathname || '').toLowerCase();
+        if (path.endsWith('.pdf')) return { kind: 'pdf', url, normalised: url };
+        if (
+          host === 'youtube.com' || host.endsWith('.youtube.com') ||
+          host === 'youtu.be' || host.endsWith('.youtu.be') ||
+          host === 'youtube-nocookie.com' || host.endsWith('.youtube-nocookie.com')
+        ) {
+          return { kind: 'youtube', url, normalised: url };
+        }
+        return { kind: 'website', url, normalised: url };
+      } catch (_) {
+        return null;
+      }
+    }
+
+    // file:///C:/... — the backend normalises these into Windows
+    // paths. Classify by extension.
+    if (/^file:\/\/\//i.test(url) || /^file:\/\//i.test(url)) {
+      const stripped = url.replace(/^file:\/\/\//i, '').replace(/^file:\/\//i, '');
+      let decoded;
+      try { decoded = decodeURIComponent(stripped); } catch (_) { decoded = stripped; }
+      if (/\.pdf(\?|$|#)/i.test(decoded)) {
+        return { kind: 'pdf', url, normalised: decoded };
+      }
+      return { kind: 'unsupported', url, normalised: decoded };
+    }
+
+    return null;
+  }
+
+  let handoffBusy = false;
+
+  function setHandoffBusy(busy) {
+    handoffBusy = busy;
+    if (handoffDesktopBtn) {
+      handoffDesktopBtn.disabled = busy;
+      handoffDesktopBtn.removeAttribute('data-feedback');
+    }
+  }
+
+  function showHandoffFeedback({ tone, message }) {
+    if (!handoffStatus || !handoffStatusText) {
+      // Fall back to the composer hint if the banner is missing.
+      flashAttachHint(message);
+      return;
+    }
+    handoffStatus.dataset.tone = tone; // "info" | "success" | "error"
+    handoffStatusText.textContent = message;
+    handoffStatus.hidden = false;
+    if (handoffDesktopBtn) handoffDesktopBtn.dataset.feedback = tone;
+    // Auto-dismiss success/info after a few seconds; let the user
+    // dismiss errors manually so they can copy or read them.
+    if (tone !== 'error') {
+      setTimeout(() => {
+        if (!handoffStatus || handoffStatus.dataset.tone === 'error') return;
+        handoffStatus.hidden = true;
+        handoffStatus.dataset.tone = 'info';
+        handoffStatusText.textContent = '';
+      }, 4500);
+    }
+  }
+
+  function hideHandoffFeedback() {
+    if (!handoffStatus) return;
+    handoffStatus.hidden = true;
+    handoffStatus.dataset.tone = 'info';
+    handoffStatusText.textContent = '';
+    if (handoffDesktopBtn) handoffDesktopBtn.removeAttribute('data-feedback');
+  }
+
+  // Trim display titles — the backend caps at 300 chars and the
+  // status banner needs a single line.
+  function shortHandoffTitle(value, max) {
+    const text = String(value || '').replace(/\s+/g, ' ').trim();
+    if (!text) return '';
+    const cap = max || 70;
+    return text.length > cap ? text.slice(0, cap - 1) + '…' : text;
+  }
+
+  async function handoffActiveTab() {
+    if (handoffBusy) return;
+    if (!window.synapseApi || !window.synapseApi.resources) {
+      showHandoffFeedback({ tone: 'error', message: 'Handoff is unavailable in this build.' });
+      return;
+    }
+    setHandoffBusy(true);
+    try {
+      const tabs = await chrome.tabs.query({
+        active: true,
+        lastFocusedWindow: true,
+      });
+      const tab = tabs && tabs[0];
+      if (!tab || !tab.url) {
+        showHandoffFeedback({ tone: 'error', message: 'No active tab in this window.' });
+        return;
+      }
+      const scheme = (() => {
+        try { return (new URL(tab.url)).protocol.toLowerCase(); }
+        catch (_) { return ''; }
+      })();
+      if (scheme !== 'http:' && scheme !== 'https:' && scheme !== 'file:') {
+        const label = (scheme || '').replace(':', '') || 'unsupported';
+        showHandoffFeedback({
+          tone: 'error',
+          message: `Can't hand off ${label} pages. Open a web/PDF page and try again.`,
+        });
+        return;
+      }
+
+      const classified = classifyHandoffUrl(tab.url);
+      if (!classified || classified.kind === 'unsupported') {
+        showHandoffFeedback({
+          tone: 'error',
+          message: 'Only HTTP(S), YouTube, and PDF pages can be handed off.',
+        });
+        return;
+      }
+
+      const title = shortHandoffTitle(tab.title || '', 70) || classified.normalised;
+      const payload = {
+        kind: classified.kind,
+        // Publish the original URL (or ``file:///`` form) — the
+        // backend owns normalisation. Passing the cleaned local path
+        // would also be wrong for the publication envelope, since
+        // the backend is going to rediscover the same URL from the
+        // raw string anyway.
+        url: tab.url,
+        title,
+      };
+
+      const r = await window.synapseApi.resources.handoff.publish(payload);
+      if (!r.ok) {
+        const detail = (r.data && (r.data.detail || r.data.message))
+          || r.message
+          || 'Publish failed.';
+        showHandoffFeedback({ tone: 'error', message: detail });
+        return;
+      }
+
+      const urlPreview = shortHandoffTitle(classified.normalised, 80) || '(no URL)';
+      showHandoffFeedback({
+        tone: 'success',
+        message: `Sent to desktop ✓ — open the matching tile in Synapse to start learning from ${urlPreview}.`,
+      });
+    } catch (err) {
+      console.warn('[synapse] handoffActiveTab failed:', err);
+      showHandoffFeedback({
+        tone: 'error',
+        message: (err && err.message) || 'Couldn\'t hand off the current page.',
+      });
+    } finally {
+      setHandoffBusy(false);
+    }
+  }
+
 
   // ----------------------------------------------------------------
   // Event wiring
@@ -1080,15 +1276,44 @@
     });
     noBackendSettingsBtn.addEventListener('click', openSettingsModal);
 
-    sidebarToggleBtn.addEventListener('click', toggleThreadsDrawer);
-    threadsCloseBtn.addEventListener('click', closeThreadsDrawer);
     newChatBtn.addEventListener('click', startNewChat);
-    settingsBtn.addEventListener('click', openSettingsModal);
-    logoutBtn.addEventListener('click', handleLogout);
     threadsRefreshBtn.addEventListener('click', () => loadRecentThreads({ reset: true }));
     threadsLoadMoreBtn.addEventListener('click', loadMoreThreads);
     attachPageBtn.addEventListener('click', attachActiveTab);
 
+    if (sidebarToggleBtn) {
+      sidebarToggleBtn.addEventListener('click', toggleSidebar);
+    }
+
+    if (handoffDesktopBtn) {
+      handoffDesktopBtn.addEventListener('click', handoffActiveTab);
+    }
+    if (handoffStatusDismiss) {
+      handoffStatusDismiss.addEventListener('click', hideHandoffFeedback);
+    }
+
+    // User menu
+    sidebarUserMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleUserMenu();
+    });
+    settingsBtn.addEventListener('click', openSettingsModal);
+    logoutBtn.addEventListener('click', () => {
+      closeUserMenu();
+      handleLogout();
+    });
+    closePanelBtn.addEventListener('click', () => {
+      closeUserMenu();
+      try {
+        window.close();
+      } catch (err) {
+        console.warn('[synapse] window.close failed, asking SW:', err);
+        try { chrome.runtime.sendMessage({ type: 'close_side_panel' }); }
+        catch (_) { /* nothing else we can do */ }
+      }
+    });
+
+    // Settings modal
     settingsModal.addEventListener('click', (e) => {
       if (e.target && e.target.matches && e.target.matches('[data-close]')) {
         closeSettingsModal();
@@ -1129,15 +1354,17 @@
 
     stopBtn.addEventListener('click', cancelStream);
 
-    thinkingToggleBtn.addEventListener('click', () => {
-      const list = thinkingList;
-      const hidden = list.style.display === 'none';
-      list.style.display = hidden ? '' : 'none';
-      thinkingToggleBtn.textContent = hidden ? '−' : '+';
+    jumpToBottomBtn.addEventListener('click', () => {
+      scrollMessagesToEnd();
+      hideJumpToBottom();
+    });
+
+    messagesEl.addEventListener('scroll', () => {
+      maybeShowJumpToBottom();
     });
 
     // Suggestion chips on the empty state.
-    $$('.suggestion').forEach((btn) => {
+    $$('.suggestion-chip').forEach((btn) => {
       btn.addEventListener('click', () => {
         const prompt = btn.getAttribute('data-prompt') || '';
         if (!prompt) return;
@@ -1148,47 +1375,57 @@
       });
     });
 
-    // Refresh active state when storage changes elsewhere (the
-    // cookie listener in background.js could mirror a desktop login
-    // in while this side panel is open).
+    // Refresh active state when storage changes elsewhere.
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
       if (!changes.synapse && !changes.synapseBackend) return;
-      // Re-check the session — if a token appeared that we didn't
-      // have before, hop to chat. If it disappeared, hop to login.
       window.synapseSession.getStoredSession().then((session) => {
         if (session && viewChat.hidden) enterChat(session);
-        else if (!session && !viewLogin.hidden) { /* stay */ }
-        else if (!session && !viewPasteToken.hidden) { /* stay */ }
         else if (!session && !viewChat.hidden) handleLogout();
       });
     });
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (!settingsModal.hidden) closeSettingsModal();
-        else if (!threadsDrawer.hidden) closeThreadsDrawer();
+        // Escape priority: settings modal → user menu → sidebar
+        // (open sidebar, close it + return focus to the toggle).
+        if (!settingsModal.hidden) { closeSettingsModal(); return; }
+        if (!userMenu.hidden) { closeUserMenu(); return; }
+        if (appShell && !appShell.classList.contains('is-sidebar-collapsed')) {
+          e.preventDefault();
+          toggleSidebar({ returnFocusToToggle: true });
+          return;
+        }
+      }
+      // Ctrl/Cmd + N — new chat (same shortcut as the desktop sidebar).
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'n' || e.key === 'N')) {
+        if (viewChat.hidden) return;
+        e.preventDefault();
+        startNewChat();
+      }
+      // Ctrl/Cmd + B — toggle sidebar (matches the common browser
+      // shortcut for the bookmarks sidebar).
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'b' || e.key === 'B')) {
+        if (viewChat.hidden) return;
+        e.preventDefault();
+        toggleSidebar();
+      }
+      // Ctrl/Cmd + . — same as Ctrl+B but easier to reach on some
+      // keyboards (the panel's small hit target is sometimes hard
+      // to click precisely with a mouse).
+      if ((e.ctrlKey || e.metaKey) && e.key === '.') {
+        if (viewChat.hidden) return;
+        e.preventDefault();
+        toggleSidebar();
       }
     });
-    // Click-outside-to-close for the threads drawer overlay. Listed
-    // on capture so it runs before any per-element click handler the
-    // page might attach later (e.g. the thread-item openThread call
-    // we wire in renderThreads fires on bubble, so capture-first
-    // means we just hide the drawer; openThread still runs).
-    document.addEventListener('click', onDocumentClickForDrawer, true);
-    // Dismiss the side panel without touching auth state. Chrome MV3
-    // side-panel windows honour ``window.close()``; if it fails for
-    // any reason (rare — only on locked-down builds), fall back to
-    // asking the service worker to close the panel by tab id.
-    closePanelBtn.addEventListener('click', () => {
-      try {
-        window.close();
-      } catch (err) {
-        console.warn('[synapse] window.close failed, asking SW:', err);
-        try {
-          chrome.runtime.sendMessage({ type: 'close_side_panel' });
-        } catch (_) { /* nothing else we can do */ }
-      }
+
+    // Click-outside-to-close for the user menu.
+    document.addEventListener('click', (e) => {
+      if (userMenu.hidden) return;
+      if (userMenu.contains(e.target)) return;
+      if (sidebarUserMenu.contains(e.target)) return;
+      closeUserMenu();
     });
   }
 
