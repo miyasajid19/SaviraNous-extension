@@ -102,6 +102,7 @@
   const sidebarUserEmail = $('#sidebarUserEmail');
   const sidebarUserAvatarLetter = $('#sidebarUserAvatarLetter');
   const sidebarToggleBtn = $('#sidebarToggleBtn');
+  const sidebarOpenBtn = $('#sidebarOpenBtn');
   // #view-chat itself carries the .app-shell class (see sidepanel.html),
   // not a descendant, so reference the view directly.
   const appShell = viewChat;
@@ -391,15 +392,27 @@
   function setSidebarCollapsed(collapsed, opts) {
     if (!appShell) return;
     appShell.classList.toggle('is-sidebar-collapsed', !!collapsed);
-    // Single toggle button in the thread header — its icon morphs
-    // between ≡ (≡≡≡) and ✕ via CSS so the aria label only needs
-    // to track which action clicking will perform next.
+    // Two coordinated controls:
+    //   - the in-sidebar X (sidebarToggleBtn) closes the rail; it is
+    //     hidden and out of the tab order while the rail is collapsed.
+    //   - the header hamburger (sidebarOpenBtn) reopens the rail and
+    //     is only visible while the rail is collapsed.
     if (sidebarToggleBtn) {
+      sidebarToggleBtn.hidden = !!collapsed;
       sidebarToggleBtn.setAttribute('aria-expanded', String(!collapsed));
       sidebarToggleBtn.title = collapsed ? 'Show sidebar' : 'Hide sidebar';
       sidebarToggleBtn.setAttribute(
         'aria-label',
         collapsed ? 'Show sidebar' : 'Hide sidebar'
+      );
+    }
+    if (sidebarOpenBtn) {
+      sidebarOpenBtn.hidden = !collapsed;
+      sidebarOpenBtn.setAttribute('aria-expanded', String(!collapsed));
+      sidebarOpenBtn.title = collapsed ? 'Show sidebar' : 'Show sidebar';
+      sidebarOpenBtn.setAttribute(
+        'aria-label',
+        collapsed ? 'Show sidebar' : 'Show sidebar'
       );
     }
     if (!opts || !opts.skipPersist) {
@@ -413,15 +426,16 @@
     if (!appShell) return;
     const willCollapse = !appShell.classList.contains('is-sidebar-collapsed');
     setSidebarCollapsed(willCollapse);
-    // Focus management: the toggle button is the single control and
-    // it stays rendered at all times (its icon morphs in place), so
-    // returning focus to it after a state change keeps keyboard
-    // users anchored to the control they just pressed.
-    if (opts && opts.returnFocusToToggle && sidebarToggleBtn) {
+    // Focus management: after a state change return focus to whichever
+    // control is now visible so keyboard users stay anchored. The X
+    // is the focus target when the rail is open; the header hamburger
+    // is the target when the rail is collapsed.
+    if (opts && opts.returnFocusToToggle) {
+      const target = willCollapse ? sidebarOpenBtn : sidebarToggleBtn;
       // requestAnimationFrame waits for the layout transition to
       // settle so the focused element isn't inside an opacity:0
       // ancestor that's about to lose pointer events.
-      requestAnimationFrame(() => sidebarToggleBtn.focus());
+      requestAnimationFrame(() => target && target.focus());
     }
   }
 
@@ -1283,6 +1297,9 @@
 
     if (sidebarToggleBtn) {
       sidebarToggleBtn.addEventListener('click', toggleSidebar);
+    }
+    if (sidebarOpenBtn) {
+      sidebarOpenBtn.addEventListener('click', toggleSidebar);
     }
 
     if (handoffDesktopBtn) {

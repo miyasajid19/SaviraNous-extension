@@ -99,12 +99,10 @@
     <section id="view-chat" class="view app-shell" hidden>
       <!-- ===== Sidebar (left rail) ===== -->
       <aside class="app-sidebar" id="appSidebar" aria-label="Primary">
-        <!-- Brand row only — no toggle button inside the sidebar. The
-             toggle lives in the thread header (.thread-header >
-             .sidebar-toggle-btn) where a single button morphs between
-             ≡ (open menu) and ✕ (close menu) based on sidebar state.
-             Keeping a single control avoids two contradictory
-             buttons competing for the same action. -->
+        <!-- Brand row and sidebar close control. The X stays inside the
+             sidebar so the control sits with the surface it dismisses. A
+             separate hamburger appears in the thread header only while the
+             sidebar is collapsed, keeping the rail recoverable. -->
         <div class="app-sidebar-brand">
           <img class="app-sidebar-brand-logo"
             src="icon-32.png?v=2"
@@ -113,6 +111,21 @@
             <span class="app-sidebar-brand-name">SynapseLearn</span>
             <span class="app-sidebar-brand-sub">AI Workspace</span>
           </div>
+          <button id="sidebarToggleBtn" class="icon-btn sidebar-toggle-btn"
+            type="button" title="Hide sidebar" aria-label="Hide sidebar"
+            aria-expanded="true" aria-controls="appSidebar">
+            <svg class="sidebar-toggle-icon" width="16" height="16"
+              viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+              aria-hidden="true">
+              <line class="sidebar-toggle-line sidebar-toggle-line-top"
+                x1="3" y1="6" x2="21" y2="6"/>
+              <line class="sidebar-toggle-line sidebar-toggle-line-mid"
+                x1="3" y1="12" x2="21" y2="12"/>
+              <line class="sidebar-toggle-line sidebar-toggle-line-bot"
+                x1="3" y1="18" x2="21" y2="18"/>
+            </svg>
+          </button>
         </div>
 
         <!-- New conversation CTA — gradient pill like the frontend -->
@@ -215,21 +228,19 @@
 
       <!-- ===== Main chat column ===== -->
       <main class="app-main">
-        <!-- Thread header — sidebar toggle + title + status pill -->
+        <!-- Thread header — title + status pill. The hamburger is only
+             exposed while the sidebar is collapsed so it can be reopened. -->
         <header class="thread-header">
-          <button id="sidebarToggleBtn" class="icon-btn sidebar-toggle-btn"
-            type="button" title="Hide sidebar" aria-label="Toggle sidebar"
-            aria-expanded="true" aria-controls="appSidebar">
+          <button id="sidebarOpenBtn" class="icon-btn sidebar-open-btn"
+            type="button" title="Show sidebar" aria-label="Show sidebar"
+            aria-expanded="false" aria-controls="appSidebar" hidden>
             <svg class="sidebar-toggle-icon" width="16" height="16"
               viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
               aria-hidden="true">
-              <line class="sidebar-toggle-line sidebar-toggle-line-top"
-                x1="3" y1="6" x2="21" y2="6"/>
-              <line class="sidebar-toggle-line sidebar-toggle-line-mid"
-                x1="3" y1="12" x2="21" y2="12"/>
-              <line class="sidebar-toggle-line sidebar-toggle-line-bot"
-                x1="3" y1="18" x2="21" y2="18"/>
+              <line x1="3" y1="6" x2="21" y2="6"/>
+              <line x1="3" y1="12" x2="21" y2="12"/>
+              <line x1="3" y1="18" x2="21" y2="18"/>
             </svg>
           </button>
           <div class="thread-header-top">

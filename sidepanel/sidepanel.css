@@ -139,15 +139,47 @@ code {
   border-right-color: transparent;
 }
 
-/* Sidebar toggle — single control in the thread header that morphs
-   between ≡ (hamburger, "open the menu") and ✕ (close) based on
-   sidebar state. The standard pattern: ≡ when sidebar is closed,
-   ✕ when sidebar is open. The button stays rendered at all times
-   so the user always sees an affordance for the opposite action. */
+/* Sidebar close control — sits inside the brand row at the top of
+   the sidebar. The icon morphs between ≡ (hamburger) and ✕ (close)
+   based on sidebar state so the affordance always matches the
+   action it will perform. A separate, smaller hamburger lives in
+   the thread header while the sidebar is collapsed so the rail can
+   be reopened. */
 .sidebar-toggle-btn {
+  margin-left: auto;
+  align-self: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.sidebar-toggle-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.sidebar-toggle-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sidebar-open-btn {
   align-self: flex-start;
   margin: 0 0 6px;
 }
+
+.sidebar-open-btn[hidden] { display: none !important; }
 
 .sidebar-toggle-icon {
   transition: transform 180ms ease;
@@ -158,11 +190,12 @@ code {
   transform-origin: 12px 12px;
 }
 
-/* Sidebar OPEN → icon morphs to ✕. Top rotates +45° and slides to
-   centre, bottom rotates -45° and slides to centre, middle line
-   fades. Default state (sidebar closed) keeps the three-line
-   hamburger. This is the conventional "≡ when closed, ✕ when open"
-   pattern — the icon tells you what clicking it will do. */
+/* Sidebar OPEN → in-sidebar icon morphs to ✕. Top rotates +45° and
+   slides to centre, bottom rotates -45° and slides to centre, middle
+   line fades. Default state (sidebar closed) keeps the three-line
+   hamburger. The header reopen button is the opposite — it stays as
+   a hamburger while the sidebar is collapsed and is hidden when the
+   sidebar is open. */
 .app-shell:not(.is-sidebar-collapsed) .sidebar-toggle-line-top {
   transform: translateY(6px) rotate(45deg);
 }
@@ -172,6 +205,8 @@ code {
 .app-shell:not(.is-sidebar-collapsed) .sidebar-toggle-line-mid {
   opacity: 0;
 }
+
+.app-shell.is-sidebar-collapsed .sidebar-open-btn { display: inline-flex; }
 
 .app-sidebar-brand {
   display: flex;
@@ -1464,10 +1499,11 @@ code {
   .sidebar-user-meta,
   .kbd-hint { display: none; }
   .sidebar-new-chat { justify-content: center; padding: 8px; }
-  .app-sidebar-brand { justify-content: center; padding: 0; }
+  .app-sidebar-brand { justify-content: center; padding: 0; gap: 4px; }
   .app-sidebar-section-head { justify-content: center; }
   .past-chat-item { padding: 6px; }
   .app-sidebar-user { justify-content: center; padding: 6px; }
+  .sidebar-toggle-btn { margin-left: 0; }
 }
 
 /* ==============================================================
