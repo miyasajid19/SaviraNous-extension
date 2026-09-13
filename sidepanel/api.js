@@ -1,4 +1,4 @@
-// API surface for the SynapseLearn side panel.
+// API surface for the SaviraNous side panel.
 //
 // Mirrors frontend/api.js but skips the Electron IPC bridge — the
 // side panel is just a normal extension page, so we can call

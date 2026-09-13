@@ -1,4 +1,4 @@
-/* SynapseLearn Companion — side panel styles.
+/* SaviraNous Companion — side panel styles.
  *
  * Mirrors the design tokens from frontend/styles.css so the side
  * panel feels like the same product as the desktop app. The layout
@@ -231,7 +231,7 @@ code {
   color: #ffffff;
   box-shadow: 0 6px 16px -8px rgba(59, 130, 246, 0.6);
   flex-shrink: 0;
-  /* The source asset is the SynapseLearn cube mark (already cropped
+  /* The source asset is the SaviraNous cube mark (already cropped
      — no need for object-fit tricks). The gradient backdrop sits
      behind the icon so the chip reads as a brand badge even when
      the image is loading or fails to render. */

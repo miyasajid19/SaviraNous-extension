@@ -1,4 +1,4 @@
-// Session utilities for the SynapseLearn side panel.
+// Session utilities for the SaviraNous side panel.
 //
 // Mirrors frontend/session.js but reads/writes chrome.storage.local
 // instead of localStorage — localStorage IS available in a side panel

@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "SynapseLearn Companion",
+  "name": "SaviraNous Companion",
   "short_name": "Synapse",
   "version": "0.1.0",
-  "description": "Chat with your SynapseLearn agent from any browser tab via a native side panel. Independent of the desktop app — talks to the backend directly.",
+  "description": "Chat with your SaviraNous agent from any browser tab via a native side panel. Independent of the desktop app — talks to the backend directly.",
   "author": "Sajid Miya",
   "minimum_chrome_version": "114",
   "permissions": [
@@ -22,7 +22,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Open SynapseLearn Companion"
+    "default_title": "Open SaviraNous Companion"
   },
   "side_panel": {
     "default_path": "sidepanel/sidepanel.html"
@@ -33,7 +33,7 @@
         "default": "Alt+Shift+S",
         "mac": "Alt+Shift+S"
       },
-      "description": "Toggle the SynapseLearn side panel"
+      "description": "Toggle the SaviraNous side panel"
     }
   },
   "icons": {

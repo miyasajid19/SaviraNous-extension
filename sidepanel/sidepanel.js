@@ -1,4 +1,4 @@
-// SynapseLearn Companion — side panel controller.
+// SaviraNous Companion — side panel controller.
 //
 // Boots one of three views:
 //   - #view-no-backend : backend unreachable on the configured URL

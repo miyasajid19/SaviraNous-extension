@@ -1,6 +1,6 @@
-# SynapseLearn Companion — Browser Extension
+# SaviraNous Companion — Browser Extension
 
-A Chrome MV3 side-panel companion for the [SynapseLearn desktop app](../frontend/README.md).
+A Chrome MV3 side-panel companion for the [SaviraNous desktop app](../frontend/README.md).
 Chat with the same agent from any browser tab, without opening the desktop
 app. Independent of the desktop app — talks to the FastAPI backend
 ([`../backend`](../backend/README.md)) directly on `http://localhost:8000`.

@@ -1,4 +1,4 @@
-// Background service worker for the SynapseLearn Companion extension.
+// Background service worker for the SaviraNous Companion extension.
 //
 // Responsibilities:
 //   1. Open the side panel when the toolbar icon is clicked or the
