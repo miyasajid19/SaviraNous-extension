@@ -12,25 +12,16 @@
  */
 
 :root {
-  --bg-deep: #0a1628;
-  --bg-deeper: #061020;
-  --surface: #0f1d33;
-  --surface-2: #142540;
-  --surface-3: #1a2f52;
-  --border: rgba(148, 163, 184, 0.18);
-  --border-strong: rgba(148, 163, 184, 0.32);
-  --text: #f1f5f9;
-  --text-muted: #94a3b8;
-  --text-dim: #64748b;
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
-  --accent-soft: rgba(59, 130, 246, 0.12);
-  --accent-strong: rgba(59, 130, 246, 0.32);
-  --danger: #f87171;
-  --success: #34d399;
-  --warning: #fbbf24;
-  --purple: #8b5cf6;
-  --shadow-lg: 0 24px 60px -20px rgba(0, 0, 0, 0.6);
+  --bg-deep: #f7f8f6; --bg-deeper: #f1f4f2;
+  --surface: #ffffff; --surface-2: #f3f6f7; --surface-3: #e9eff1;
+  --border: #e4e9ec; --border-strong: #cfd8de;
+  --text: #17212b; --text-muted: #596875; --text-dim: #778590;
+  --primary: #2457c5; --primary-hover: #1d48a7; --primary-soft: #eaf0ff;
+  --secondary: #0f766e; --secondary-soft: #e6f4f1; --tertiary: #b96b12;
+  --accent: var(--primary); --accent-hover: var(--primary-hover); --accent-soft: var(--primary-soft);
+  --accent-strong: rgba(36,87,197,.18);
+  --danger: #c2413b; --success: #16845b; --warning: #a85d0b; --purple: #64748b;
+  --shadow-lg: 0 18px 48px -28px rgba(23,33,43,.24);
 }
 
 * {
@@ -1518,3 +1509,139 @@ code {
     transition: none !important;
   }
 }
+
+
+
+/* ==========================================================================
+   SAVIRANOUS EXTENSION — shared light product system and usability layer
+   ========================================================================== */
+:root {
+  color-scheme: light;
+  --page: #f7f8f6; --panel: #fff; --panel-soft: #f0f4f2;
+  --line: #e3e9e7; --line-strong: #cbd6d2;
+  --heading: #17212b; --body-copy: #344656; --muted-copy: #647482;
+  --primary: #2457c5; --primary-hover: #1d48a7; --primary-soft: #eaf0ff;
+  --secondary: #0f766e; --secondary-soft: #e6f4f1;
+  --tertiary: #b96b12; --tertiary-soft: #fff3df;
+  --focus-ring: 0 0 0 3px rgba(36,87,197,.17);
+  --card-shadow: 0 1px 2px rgba(23,33,43,.04), 0 8px 22px -18px rgba(23,33,43,.18);
+}
+html, body, body.synapse-sidepanel {
+  color: var(--heading) !important; background: var(--page) !important; background-image: none !important;
+  font-family: var(--font-sans, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  -webkit-font-smoothing: antialiased;
+}
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--primary); outline-offset: 2px; box-shadow: var(--focus-ring);
+}
+.app-shell { background: var(--page) !important; }
+.app-sidebar {
+  background: #f0f4f2 !important; background-image: none !important;
+  border-color: var(--line) !important; color: var(--body-copy);
+}
+.app-sidebar-brand-name, .app-sidebar-brand-text, .thread-title { color: var(--heading) !important; }
+.app-sidebar-brand-sub, .sidebar-user-email, .thread-sub { color: var(--muted-copy) !important; }
+.app-sidebar-brand-logo { background: var(--primary) !important; color: #fff !important; box-shadow: none !important; }
+.sidebar-new-chat, .btn-primary {
+  color: #fff !important; background: var(--primary) !important; background-image: none !important;
+  border: 1px solid var(--primary) !important; border-radius: 9px; min-height: 38px; box-shadow: none !important;
+}
+.sidebar-new-chat:hover, .btn-primary:hover { background: var(--primary-hover) !important; border-color: var(--primary-hover) !important; }
+.app-nav-item { min-height: 38px; border-radius: 8px; color: #526371; }
+.app-nav-item:hover { color: var(--heading); background: #e7eeeb; }
+.app-nav-item.is-active { color: var(--primary) !important; background: var(--primary-soft) !important; border-color: #d7e2ff !important; }
+.app-sidebar-user { border-color: var(--line) !important; }
+.thread-header, .chat-header {
+  background: rgba(255,255,255,.96) !important; color: var(--heading);
+  border-color: var(--line) !important; box-shadow: 0 1px 0 rgba(23,33,43,.025);
+}
+.app-main { background: var(--page) !important; background-image: none !important; }
+.messages { scrollbar-color: #cbd6d2 transparent; }
+.msg-bubble {
+  border: 1px solid var(--line) !important; border-radius: 13px !important;
+  box-shadow: 0 1px 2px rgba(23,33,43,.035) !important; line-height: 1.65;
+}
+.msg-user .msg-bubble { background: var(--primary-soft) !important; border-color: #d9e4ff !important; color: #1b3158 !important; }
+.msg-assistant .msg-bubble { background: #fff !important; color: var(--body-copy) !important; }
+.msg-avatar { background: var(--secondary-soft) !important; color: var(--secondary) !important; }
+.empty-state h2 { color: var(--heading); }
+.empty-state p, .muted { color: var(--muted-copy); }
+.suggestion-chip, .suggestion-row button {
+  background: #fff !important; color: var(--body-copy) !important; border: 1px solid var(--line) !important;
+}
+.suggestion-chip:hover, .suggestion-row button:hover { background: var(--primary-soft) !important; color: var(--primary) !important; }
+.composer { background: #f7f8f6 !important; border-color: var(--line) !important; }
+.composer textarea, .composer input {
+  background: #fff !important; color: var(--heading) !important;
+  border: 1px solid var(--line-strong) !important; border-radius: 11px !important;
+}
+input, textarea, select { background: #fff !important; color: var(--heading) !important; border-color: var(--line-strong) !important; border-radius: 8px; }
+input::placeholder, textarea::placeholder { color: #8a969f; }
+input:focus, textarea:focus, select:focus { border-color: var(--primary) !important; box-shadow: var(--focus-ring) !important; outline: none; }
+.modal-panel, .settings-panel, .popover, .user-menu {
+  background: #fff !important; color: var(--heading); border: 1px solid var(--line) !important;
+  border-radius: 12px; box-shadow: 0 16px 42px -24px rgba(23,33,43,.22) !important;
+}
+button { -webkit-tap-highlight-color: transparent; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+* { scrollbar-width: thin; scrollbar-color: #cbd6d2 transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #cbd6d2; border: 2px solid transparent; background-clip: padding-box; border-radius: 99px; }
+@media (max-width: 520px) {
+  .app-sidebar { width: 176px; padding-inline: 8px; }
+  .thread-header { padding-inline: 10px; }
+  .composer { padding: 9px 9px max(12px, env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+
+/* Flat surfaces throughout the extension; keep select chevrons intact. */
+*:not(select), *:not(select)::before, *:not(select)::after {
+  background-image: none !important;
+}
+.btn-secondary {
+  color: var(--secondary) !important;
+  background: var(--secondary-soft) !important;
+  border: 1px solid #c6e5df !important;
+}
+.btn-tertiary {
+  color: #8b500d !important;
+  background: var(--tertiary-soft) !important;
+  border: 1px solid #f0d7b1 !important;
+}
+
+/* Warm paper refinement — remove cool grey cast from extension surfaces. */
+:root {
+  color-scheme: light;
+  --page: #fbf7ef;
+  --panel: #fffdf8;
+  --panel-soft: #f4eee3;
+  --line: #e9dfcf;
+  --line-strong: #d8cbb8;
+  --heading: #29251f;
+  --body-copy: #494238;
+  --muted-copy: #776f63;
+  --secondary-soft: #e8f2ec;
+  --tertiary-soft: #fbefdc;
+  --card-shadow: 0 1px 2px rgba(67,53,34,.035), 0 8px 22px -18px rgba(67,53,34,.20);
+}
+html, body, body.synapse-sidepanel, .app-shell, .app-main {
+  background-color: var(--page) !important;
+  color: var(--heading) !important;
+}
+.app-sidebar { background: var(--panel-soft) !important; border-color: var(--line) !important; }
+.thread-header, .chat-header { background: rgba(255,253,248,.96) !important; border-color: var(--line) !important; }
+.modal-panel, .settings-panel, .popover, .user-menu { background: var(--panel) !important; border-color: var(--line) !important; }
+.composer { background: var(--page) !important; border-color: var(--line) !important; }
+input, textarea, select, .composer textarea, .composer input {
+  background-color: #fffdf9 !important; color: var(--heading) !important; border-color: var(--line-strong) !important;
+}
+.suggestion-chip, .suggestion-row button { background: var(--panel) !important; border-color: var(--line) !important; }
+.app-nav-item { color: #62594c; }
+.app-nav-item:hover { background: #f0e8da !important; }
+* { scrollbar-color: #d7cbb8 transparent; }
+::-webkit-scrollbar-thumb { background: #d7cbb8; }
+::-webkit-scrollbar-thumb:hover { background: #c5b69f; }
+::selection { background: #e8dfce; color: #29251f; }
