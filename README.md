@@ -52,7 +52,7 @@ extensions/
    - Brave: `brave://extensions`
 2. Enable **Developer mode** (top right toggle).
 3. Click **Load unpacked** and select this directory: `extensions/`.
-4. The Synapse icon appears in the toolbar. Click it to open the
+4. The SaviraNous icon appears in the toolbar. Click it to open the
    side panel.
 5. (Optional) Pin it: click the extensions jigsaw icon → pin.
 
